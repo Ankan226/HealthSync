@@ -1,4 +1,3 @@
-
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -14,35 +13,22 @@ const authMiddleware = require("../middleware/authMiddleware");
 const upload = require("../middleware/uploadMiddleware");
 const adminMiddleware = require("../middleware/adminMiddleware");
 
-// ==========================================
-// CLEAN FORM DATA
-// ==========================================
 
 const cleanFormData = (data) => {
   const cleaned = {};
 
   for (const [key, value] of Object.entries(data)) {
     const cleanKey = key.trim();
-    cleaned[cleanKey] =
-      typeof value === "string" ? value.trim() : value;
+    cleaned[cleanKey] = typeof value === "string" ? value.trim() : value;
   }
 
   return cleaned;
 };
 
-// ==========================================
-// 1. PATIENT REGISTRATION
-// ==========================================
 
 router.post("/patient/register", async (req, res) => {
   try {
-    const {
-      fullName,
-      email,
-      password,
-      phoneNumber,
-      dateOfBirth,
-    } = req.body;
+    const { fullName, email, password, phoneNumber, dateOfBirth } = req.body;
 
     if (!fullName || !email || !password || !phoneNumber || !dateOfBirth) {
       return res.status(400).json({
@@ -128,7 +114,6 @@ router.post("/patient/register", async (req, res) => {
         createdAt: newUser.createdAt,
       },
     });
-
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
@@ -144,9 +129,6 @@ router.post("/patient/register", async (req, res) => {
   }
 });
 
-// ==========================================
-// 2. DOCTOR REGISTRATION
-// ==========================================
 
 router.post(
   "/doctor/register",
@@ -221,15 +203,12 @@ router.post(
       const normalizedEmail = email.trim().toLowerCase();
       const normalizedName = fullName.trim();
       const normalizedPhone = phoneNumber.trim();
-
-      const normalizedRegistrationNumber =
-        medicalRegistrationNumber.trim();
+      const normalizedRegistrationNumber = medicalRegistrationNumber.trim();
 
       const existingUser = await User.findOne({
         email: normalizedEmail,
       });
 
-      // Handle re-registration if doctor was previously rejected
       if (existingUser) {
         if (existingUser.role !== "doctor") {
           return res.status(409).json({
@@ -249,19 +228,19 @@ router.post(
 
         if (existingDoctor.verificationStatus === "approved") {
           return res.status(409).json({
-            message: "An approved doctor account already exists with this email. Please log in.",
+            message:
+              "An approved doctor account already exists with this email. Please log in.",
           });
         }
 
         if (existingDoctor.verificationStatus === "pending") {
           return res.status(409).json({
-            message: "Your application is already submitted and awaiting admin verification.",
+            message:
+              "Your application is already submitted and awaiting admin verification.",
           });
         }
 
-        // If status is "rejected" -> Allow reapplication and overwrite details
         if (existingDoctor.verificationStatus === "rejected") {
-          // Check if the registration number is taken by another doctor
           const regNumberTaken = await Doctor.findOne({
             medicalRegistrationNumber: normalizedRegistrationNumber,
             _id: { $ne: existingDoctor._id },
@@ -269,7 +248,8 @@ router.post(
 
           if (regNumberTaken) {
             return res.status(409).json({
-              message: "Medical registration number is already registered by another doctor.",
+              message:
+                "Medical registration number is already registered by another doctor.",
             });
           }
 
@@ -283,8 +263,10 @@ router.post(
           existingDoctor.specialization = specialization.trim();
           existingDoctor.qualification = qualification.trim();
           existingDoctor.experience = experienceNumber;
-          existingDoctor.medicalRegistrationNumber = normalizedRegistrationNumber;
-          existingDoctor.licenseDocumentUrl = req.file.path || req.file.secure_url;
+          existingDoctor.medicalRegistrationNumber =
+            normalizedRegistrationNumber;
+          existingDoctor.licenseDocumentUrl =
+            req.file.path || req.file.secure_url;
           existingDoctor.consultationFee = consultationFeeNumber;
           existingDoctor.verificationStatus = "pending";
           existingDoctor.rejectionReason = null;
@@ -350,7 +332,6 @@ router.post(
           verificationStatus: newDoctor.verificationStatus,
         },
       });
-
     } catch (error) {
       if (newUser) {
         await User.findByIdAndDelete(newUser._id);
@@ -371,10 +352,7 @@ router.post(
   }
 );
 
-// ==========================================
-// 3. GENERAL LOGIN
-// PATIENT / DOCTOR / ADMIN
-// ==========================================
+
 
 router.post("/login", async (req, res) => {
   try {
@@ -446,6 +424,11 @@ router.post("/login", async (req, res) => {
       }
     }
 
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { lastLoginAt: new Date() } }
+    );
+
     const token = jwt.sign(
       {
         userId: user._id.toString(),
@@ -465,9 +448,9 @@ router.post("/login", async (req, res) => {
         fullName: user.fullName,
         email: user.email,
         role: user.role,
+        profilePhotoUrl: user.profilePhotoUrl || null,
       },
     });
-
   } catch (error) {
     console.error("Login error:", error.message);
 
@@ -477,9 +460,6 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// ==========================================
-// 4. FORGOT PASSWORD
-// ==========================================
 
 router.post("/forgot-password", async (req, res) => {
   let user;
@@ -520,7 +500,6 @@ router.post("/forgot-password", async (req, res) => {
 
     const resetTokenExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
-    // Update only reset-token fields.
     await User.updateOne(
       { _id: user._id },
       {
@@ -544,10 +523,12 @@ router.post("/forgot-password", async (req, res) => {
       throw new Error("Email configuration is incomplete in the .env file.");
     }
 
-    const resetLink =
-      `${frontendUrl.replace(/\/$/, "")}/reset-password?token=${resetToken}&email=${encodeURIComponent(
-        user.email
-      )}`;
+    const resetLink = `${frontendUrl.replace(
+      /\/$/,
+      ""
+    )}/reset-password?token=${resetToken}&email=${encodeURIComponent(
+      user.email
+    )}`;
 
     const emailText = `Hello ${user.fullName || "there"},
 
@@ -563,37 +544,39 @@ If you did not request a password reset, you can ignore this email.
 HealthSync Team`;
 
     const emailHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; line-height: 1.6;">
-          <h2>Reset your HealthSync password</h2>
-          <p>Hello ${user.fullName || "there"},</p>
-          <p>We received a request to reset your HealthSync password.</p>
-          <p>
-            <a href="${resetLink}"
-              style="display:inline-block;padding:10px 18px;background:#0d6efd;color:#ffffff;text-decoration:none;border-radius:6px;">
-              Reset Password
-            </a>
-          </p>
-          <p>Or copy this link into your browser:</p>
-          <p>${resetLink}</p>
-          <p>This link will expire in 10 minutes.</p>
-          <p>If you did not request a password reset, you can ignore this email.</p>
-          <p>HealthSync Team</p>
-        </div>
-      `;
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; line-height: 1.6;">
+        <h2>Reset your HealthSync password</h2>
+        <p>Hello ${user.fullName || "there"},</p>
+        <p>We received a request to reset your HealthSync password.</p>
+        <p>
+          <a href="${resetLink}"
+            style="display:inline-block;padding:10px 18px;background:#0d6efd;color:#ffffff;text-decoration:none;border-radius:6px;">
+            Reset Password
+          </a>
+        </p>
+        <p>Or copy this link into your browser:</p>
+        <p>${resetLink}</p>
+        <p>This link will expire in 10 minutes.</p>
+        <p>If you did not request a password reset, you can ignore this email.</p>
+        <p>HealthSync Team</p>
+      </div>
+    `;
 
     let emailResult;
 
     if (brevoApiKey) {
-      // Use Brevo HTTP API (HTTPS port 443 - works reliably on Render)
       const brevoResponse = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
         headers: {
-          "accept": "application/json",
+          accept: "application/json",
           "api-key": brevoApiKey.trim(),
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          sender: { email: emailFrom.replace(/.*<(.+)>/, "$1").trim(), name: "HealthSync" },
+          sender: {
+            email: emailFrom.replace(/.*<(.+)>/, "$1").trim(),
+            name: "HealthSync",
+          },
           to: [{ email: user.email, name: user.fullName || "User" }],
           subject: "HealthSync - Password Reset",
           textContent: emailText,
@@ -604,7 +587,9 @@ HealthSync Team`;
 
       if (!brevoResponse.ok) {
         const errText = await brevoResponse.text();
-        throw new Error(`Brevo API error (${brevoResponse.status}): ${errText}`);
+        throw new Error(
+          `Brevo API error (${brevoResponse.status}): ${errText}`
+        );
       }
       emailResult = await brevoResponse.json();
     } else {
@@ -639,7 +624,6 @@ HealthSync Team`;
     return res.status(200).json({
       message: "Password reset email sent successfully.",
     });
-
   } catch (error) {
     console.error("Forgot password error:", error);
 
@@ -664,9 +648,6 @@ HealthSync Team`;
   }
 });
 
-// ==========================================
-// 5. RESET PASSWORD
-// ==========================================
 
 router.post("/reset-password", async (req, res) => {
   try {
@@ -729,7 +710,6 @@ router.post("/reset-password", async (req, res) => {
     return res.status(200).json({
       message: "Password has been reset successfully. You can now log in.",
     });
-
   } catch (error) {
     console.error("Reset password error:", error.message);
 
@@ -739,15 +719,10 @@ router.post("/reset-password", async (req, res) => {
   }
 });
 
-// ==========================================
-// 6. GET LOGGED-IN USER PROFILE
-// ==========================================
 
 router.get("/me", authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.user.userId).select(
-      "-passwordHash"
-    );
+    const user = await User.findById(req.user.userId).select("-passwordHash");
 
     if (!user) {
       return res.status(404).json({
@@ -768,7 +743,6 @@ router.get("/me", authMiddleware, async (req, res) => {
         createdAt: user.createdAt,
       },
     });
-
   } catch (error) {
     console.error("Profile fetch error:", error.message);
 
@@ -778,9 +752,6 @@ router.get("/me", authMiddleware, async (req, res) => {
   }
 });
 
-// ==========================================
-// 7. ADMIN: GET PENDING DOCTOR APPLICATIONS
-// ==========================================
 
 router.get(
   "/admin/doctors/pending",
@@ -799,7 +770,6 @@ router.get(
         total: pendingDoctors.length,
         doctors: pendingDoctors,
       });
-
     } catch (error) {
       console.error("Pending doctors error:", error.message);
 
@@ -810,9 +780,6 @@ router.get(
   }
 );
 
-// ==========================================
-// 8. ADMIN: APPROVE DOCTOR APPLICATION
-// ==========================================
 
 router.patch(
   "/admin/doctors/:doctorId/approve",
@@ -851,7 +818,6 @@ router.patch(
         message: "Doctor application approved successfully.",
         doctor,
       });
-
     } catch (error) {
       console.error("Approve doctor error:", error.message);
 
@@ -862,9 +828,7 @@ router.patch(
   }
 );
 
-// ==========================================
-// 9. ADMIN: REJECT DOCTOR APPLICATION
-// ==========================================
+
 
 router.patch(
   "/admin/doctors/:doctorId/reject",
@@ -914,7 +878,6 @@ router.patch(
         message: "Doctor application rejected successfully.",
         doctor,
       });
-
     } catch (error) {
       console.error("Reject doctor error:", error.message);
 

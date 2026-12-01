@@ -54,12 +54,14 @@ const appointmentSchema = new mongoose.Schema(
       default: "pending",
     },
 
-    // Expiry time for online payment bookings.
-    // Cash appointments do not use this field.
     onlinePaymentExpiresAt: {
       type: Date,
       default: null,
     },
+    reasonForVisit: { type: String, trim: true, maxlength: 300, default: "" },
+
+    cancellationReason: { type: String, trim: true, maxlength: 200, default: "" },
+    cancelledAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

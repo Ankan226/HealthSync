@@ -3,7 +3,6 @@ const mongoose = require("mongoose");
 
 const doctorSchema = new mongoose.Schema(
   {
-    // Link to the doctor's account in the User collection
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "user",
@@ -11,7 +10,7 @@ const doctorSchema = new mongoose.Schema(
       unique: true,
     },
 
-    // Professional details
+
     specialization: {
       type: String,
       required: true,
@@ -41,13 +40,12 @@ const doctorSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Uploaded medical license document
     licenseDocumentUrl: {
       type: String,
       required: true,
     },
 
-    // Admin verification
+
     verificationStatus: {
       type: String,
       enum: ["pending", "approved", "rejected"],
@@ -60,6 +58,7 @@ const doctorSchema = new mongoose.Schema(
       default: null,
       trim: true,
     },
+    bio: { type: String, trim: true, maxlength: 500, default: "" },
   },
   {
     timestamps: true,

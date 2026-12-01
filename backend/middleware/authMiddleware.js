@@ -1,32 +1,27 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/user");
 
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
   try {
-    // 1. Get token from request headers
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({
-        message: "Access denied. Please log in."
-      });
+      return res.status(401).json({ message: "Access denied. Please log in." });
     }
 
-    // 2. Extract token
     const token = authHeader.split(" ")[1];
-
-    // 3. Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // 4. Store user information in request
-    req.user = decoded;
+    const user = await User.findById(decoded.userId).select("isActive role").lean();
 
-    // 5. Allow request to continue
+    if (!user || !user.isActive) {
+      return res.status(401).json({ message: "Your account is inactive or no longer exists." });
+    }
+
+    req.user = { ...decoded, role: user.role };
     next();
-
   } catch (error) {
-    return res.status(401).json({
-      message: "Invalid or expired token. Please log in again."
-    });
+    return res.status(401).json({ message: "Invalid or expired token. Please log in again." });
   }
 };
 

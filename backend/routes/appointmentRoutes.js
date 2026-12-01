@@ -1,4 +1,4 @@
-
+const User = require("../models/user");
 console.log("APPOINTMENT ROUTES LOADED");
 
 const express = require("express");
@@ -18,13 +18,12 @@ const doctorVerificationMiddleware = require("../middleware/doctorVerificationMi
 
 const ONLINE_PAYMENT_WINDOW_MINUTES = 10;
 
-// Convert HH:mm into minutes
 function timeToMinutes(time) {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
 }
 
-// Get today's date in Indian Standard Time
+
 function getTodayIST() {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -39,8 +38,7 @@ function getTodayIST() {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-// Find another appointment that currently occupies an overlapping slot.
-// Online pending appointments occupy a slot only while their payment window is active.
+
 async function findSlotConflict({
   doctorId,
   appointmentDate,
@@ -77,7 +75,7 @@ async function findSlotConflict({
   return Appointment.findOne(query);
 }
 
-// Create a mock or Razorpay order.
+
 async function createOnlinePaymentOrder(payment, appointment) {
   if (paymentMode === "mock") {
     if (process.env.NODE_ENV === "production") {
@@ -126,10 +124,6 @@ async function createOnlinePaymentOrder(payment, appointment) {
   throw new Error("Unsupported payment mode.");
 }
 
-// ==========================================
-// POST /api/appointments/book
-// Patient books an appointment and starts online payment
-// ==========================================
 
 router.post("/book", authMiddleware, async (req, res) => {
   let appointment = null;
@@ -142,6 +136,7 @@ router.post("/book", authMiddleware, async (req, res) => {
       startTime,
       endTime,
       paymentMethod,
+      reasonForVisit,
     } = req.body;
 
     if (req.user.role !== "patient") {
@@ -159,6 +154,15 @@ router.post("/book", authMiddleware, async (req, res) => {
     ) {
       return res.status(400).json({
         message: "Please provide all required fields.",
+      });
+    }
+
+    const reason =
+      typeof reasonForVisit === "string" ? reasonForVisit.trim() : "";
+
+    if (reason.length < 5 || reason.length > 300) {
+      return res.status(400).json({
+        message: "Please describe the reason for your visit (5–300 characters).",
       });
     }
 
@@ -241,6 +245,13 @@ router.post("/book", authMiddleware, async (req, res) => {
       });
     }
 
+    const doctorUser = await User.findById(doctor.userId)
+      .select("isActive")
+      .lean();
+    if (!doctorUser?.isActive) {
+      return res.status(404).json({ message: "Approved doctor not found." });
+    }
+
     if (
       typeof doctor.consultationFee !== "number" ||
       !Number.isFinite(doctor.consultationFee) ||
@@ -305,7 +316,8 @@ router.post("/book", authMiddleware, async (req, res) => {
 
     if (conflict) {
       return res.status(409).json({
-        message: "This appointment slot is already booked or being held for payment.",
+        message:
+          "This appointment slot is already booked or being held for payment.",
       });
     }
 
@@ -321,6 +333,7 @@ router.post("/book", authMiddleware, async (req, res) => {
       startTime,
       endTime,
       consultationFee: doctor.consultationFee,
+      reasonForVisit: reason,
       paymentMethod,
       appointmentStatus: isCash ? "confirmed" : "pending",
       paymentStatus: "pending",
@@ -337,7 +350,6 @@ router.post("/book", authMiddleware, async (req, res) => {
       paymentStatus: "pending",
     });
 
-    // Cash appointment: confirmed immediately, no online order needed.
     if (isCash) {
       return res.status(201).json({
         message: "Appointment booked successfully. Pay the doctor in cash.",
@@ -346,16 +358,13 @@ router.post("/book", authMiddleware, async (req, res) => {
       });
     }
 
-    // UPI/Card: create payment order immediately during booking.
-    const orderDetails = await createOnlinePaymentOrder(
-      payment,
-      appointment
-    );
+    const orderDetails = await createOnlinePaymentOrder(payment, appointment);
 
     await payment.save();
 
     return res.status(201).json({
-      message: "Appointment held successfully. Complete payment within 10 minutes.",
+      message:
+        "Appointment held successfully. Complete payment within 10 minutes.",
       appointment,
       payment: {
         _id: payment._id,
@@ -371,7 +380,6 @@ router.post("/book", authMiddleware, async (req, res) => {
   } catch (error) {
     console.error("Appointment booking error:", error);
 
-    // Remove partially created records if booking/order creation fails.
     if (payment) {
       await Payment.findByIdAndDelete(payment._id).catch(() => {});
     }
@@ -381,15 +389,11 @@ router.post("/book", authMiddleware, async (req, res) => {
     }
 
     return res.status(500).json({
-      message: "Server error while booking appointment or creating payment order.",
+      message:
+        "Server error while booking appointment or creating payment order.",
     });
   }
 });
-
-// ==========================================
-// GET /api/appointments/my
-// Patient views their appointments
-// ==========================================
 
 router.get("/my", authMiddleware, async (req, res) => {
   try {
@@ -402,7 +406,11 @@ router.get("/my", authMiddleware, async (req, res) => {
     const appointments = await Appointment.find({
       patientId: req.user.userId,
     })
-      .populate("doctorId", "specialization qualification consultationFee")
+      .populate({
+        path: "doctorId",
+        select: "specialization qualification consultationFee userId",
+        populate: { path: "userId", select: "fullName profilePhotoUrl" },
+      })
       .sort({ appointmentDate: -1, startTime: -1 });
 
     return res.status(200).json({
@@ -419,11 +427,6 @@ router.get("/my", authMiddleware, async (req, res) => {
   }
 });
 
-// ==========================================
-// GET /api/appointments/doctor
-// Doctor views their appointments
-// ==========================================
-
 router.get(
   "/doctor",
   authMiddleware,
@@ -433,7 +436,10 @@ router.get(
       const appointments = await Appointment.find({
         doctorId: req.doctor._id,
       })
-        .populate("patientId", "fullName email phoneNumber")
+        .populate(
+          "patientId",
+          "fullName email phoneNumber dateOfBirth gender bloodGroup"
+        )
         .sort({ appointmentDate: 1, startTime: 1 });
 
       return res.status(200).json({
@@ -451,10 +457,6 @@ router.get(
   }
 );
 
-// ==========================================
-// PATCH /api/appointments/:id/cancel
-// Patient cancels their appointment
-// ==========================================
 
 router.patch("/:id/cancel", authMiddleware, async (req, res) => {
   try {
@@ -489,8 +491,15 @@ router.patch("/:id/cancel", authMiddleware, async (req, res) => {
       });
     }
 
+    const reason =
+      typeof req.body?.reason === "string"
+        ? req.body.reason.trim().slice(0, 300)
+        : "";
+
     appointment.appointmentStatus = "cancelled";
     appointment.onlinePaymentExpiresAt = null;
+    appointment.cancellationReason = reason;
+    appointment.cancelledAt = new Date();
     await appointment.save();
 
     return res.status(200).json({
@@ -506,10 +515,6 @@ router.patch("/:id/cancel", authMiddleware, async (req, res) => {
   }
 });
 
-// ==========================================
-// PATCH /api/appointments/:id/complete
-// Doctor completes their appointment
-// ==========================================
 
 router.patch(
   "/:id/complete",
@@ -560,10 +565,6 @@ router.patch(
   }
 );
 
-// ==========================================
-// PATCH /api/appointments/:id/cash-payment
-// Doctor marks cash payment as paid
-// ==========================================
 
 router.patch(
   "/:id/cash-payment",
@@ -641,10 +642,7 @@ router.patch(
   }
 );
 
-// ==========================================
-// PATCH /api/appointments/:id/refund
-// Mock refund
-// ==========================================
+
 
 router.patch(
   "/:id/refund",
@@ -662,7 +660,8 @@ router.patch(
 
       if (paymentMode !== "mock" || process.env.NODE_ENV === "production") {
         return res.status(503).json({
-          message: "This refund endpoint currently supports development mock mode only.",
+          message:
+            "This refund endpoint currently supports development mock mode only.",
         });
       }
 
@@ -702,7 +701,8 @@ router.patch(
       await appointment.save();
 
       return res.status(200).json({
-        message: "Mock refund recorded successfully. No actual money was transferred.",
+        message:
+          "Mock refund recorded successfully. No actual money was transferred.",
         appointment,
         payment,
       });
@@ -716,10 +716,6 @@ router.patch(
   }
 );
 
-// ==========================================
-// POST /api/appointments/:id/create-payment-order
-// Retry an online payment
-// ==========================================
 
 router.post(
   "/:id/create-payment-order",
@@ -753,7 +749,8 @@ router.post(
 
       if (appointment.appointmentStatus !== "pending") {
         return res.status(400).json({
-          message: "Only pending online appointments can be paid or retried.",
+          message:
+            "Only pending online appointments can be paid or retried.",
         });
       }
 
@@ -786,10 +783,7 @@ router.post(
         });
       }
 
-      if (
-        !Number.isFinite(payment.amount) ||
-        payment.amount <= 0
-      ) {
+      if (!Number.isFinite(payment.amount) || payment.amount <= 0) {
         return res.status(400).json({
           message: "Invalid payment amount.",
         });
@@ -804,8 +798,6 @@ router.post(
           ? Boolean(payment.mockOrderId)
           : Boolean(payment.razorpayOrderId));
 
-      // If the original order is still active, return it instead of
-      // generating another order.
       if (currentOrderStillActive) {
         return res.status(200).json({
           message: "An active payment order already exists.",
@@ -828,7 +820,6 @@ router.post(
         });
       }
 
-      // The old payment attempt failed or its 10-minute hold expired.
       const conflict = await findSlotConflict({
         doctorId: appointment.doctorId,
         appointmentDate: appointment.appointmentDate,
@@ -843,14 +834,12 @@ router.post(
         await appointment.save();
 
         return res.status(409).json({
-          message: "This slot is no longer available. Please book another slot.",
+          message:
+            "This slot is no longer available. Please book another slot.",
         });
       }
 
-      const orderDetails = await createOnlinePaymentOrder(
-        payment,
-        appointment
-      );
+      const orderDetails = await createOnlinePaymentOrder(payment, appointment);
 
       payment.paymentStatus = "pending";
       payment.retryCount = (payment.retryCount || 0) + 1;
@@ -879,10 +868,6 @@ router.post(
   }
 );
 
-// ==========================================
-// POST /api/appointments/:id/verify-payment
-// Verify UPI/Card payment
-// ==========================================
 
 router.post(
   "/:id/verify-payment",
@@ -947,11 +932,12 @@ router.post(
 
       if (payment.paymentStatus !== "pending") {
         return res.status(400).json({
-          message: "Payment is not in pending status. Please create a retry order.",
+          message:
+            "Payment is not in pending status. Please create a retry order.",
         });
       }
 
-      // MOCK PAYMENT VERIFICATION
+
       if (paymentMode === "mock") {
         if (process.env.NODE_ENV === "production") {
           return res.status(403).json({
@@ -982,14 +968,15 @@ router.post(
           await appointment.save();
 
           return res.status(200).json({
-            message: "Mock payment failure recorded. You can retry payment if the slot is still available.",
+            message:
+              "Mock payment failure recorded. You can retry payment if the slot is still available.",
             appointment,
             payment,
           });
         }
       }
 
-      // RAZORPAY PAYMENT VERIFICATION
+
       else if (paymentMode === "razorpay") {
         const {
           razorpay_order_id,
@@ -1080,8 +1067,6 @@ router.post(
         });
       }
 
-      // Check whether another patient booked the slot after this
-      // appointment's 10-minute payment hold expired.
       const conflict = await findSlotConflict({
         doctorId: appointment.doctorId,
         appointmentDate: appointment.appointmentDate,
@@ -1095,15 +1080,14 @@ router.post(
       await payment.save();
 
       if (conflict) {
-        // Payment was captured, but the original slot is no longer free.
-        // Do not confirm a conflicting appointment.
         appointment.appointmentStatus = "cancelled";
         appointment.paymentStatus = "paid";
         appointment.onlinePaymentExpiresAt = null;
         await appointment.save();
 
         return res.status(409).json({
-          message: "Payment was received, but the slot is no longer available. Contact support to arrange a refund.",
+          message:
+            "Payment was received, but the slot is no longer available. Contact support to arrange a refund.",
           appointment,
           payment,
         });

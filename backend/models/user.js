@@ -49,7 +49,25 @@ const userSchema = new mongoose.Schema(
       default: true,
     },
 
-    // Forgot password fields
+    profilePhotoUrl: { type: String, default: null },
+
+    gender: {
+      type: String,
+      enum: ["", "male", "female", "other", "prefer_not_to_say"],
+      default: "",
+    },
+
+    bloodGroup: {
+      type: String,
+      enum: ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+      default: "",
+    },
+
+    allergies: { type: [String], default: [] },
+
+    lastLoginAt: { type: Date, default: null },
+
+
     resetPasswordToken: {
       type: String,
       default: null,

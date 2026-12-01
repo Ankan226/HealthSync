@@ -11,10 +11,6 @@ const Doctor = require("../models/doctor");
 const authMiddleware = require("../middleware/authMiddleware");
 const doctorVerificationMiddleware = require("../middleware/doctorVerificationMiddleware");
 
-// ==========================================
-// POST /api/prescriptions
-// Doctor creates a prescription draft
-// ==========================================
 
 router.post(
   "/",
@@ -117,10 +113,6 @@ router.post(
   }
 );
 
-// ==========================================
-// PATCH /api/prescriptions/:id/edit
-// Doctor edits a draft prescription
-// ==========================================
 
 router.patch(
   "/:id/edit",
@@ -215,10 +207,6 @@ router.patch(
   }
 );
 
-// ==========================================
-// PATCH /api/prescriptions/:id/issue
-// Doctor officially issues a prescription
-// ==========================================
 
 router.patch(
   "/:id/issue",
@@ -276,10 +264,6 @@ router.patch(
   }
 );
 
-// ==========================================
-// GET /api/prescriptions/doctor
-// Doctor views their prescriptions
-// ==========================================
 
 router.get(
   "/doctor",
@@ -315,10 +299,6 @@ router.get(
   }
 );
 
-// ==========================================
-// GET /api/prescriptions/my
-// Patient views their prescriptions
-// ==========================================
 
 router.get("/my", authMiddleware, async (req, res) => {
   try {
@@ -332,7 +312,11 @@ router.get("/my", authMiddleware, async (req, res) => {
       patientId: req.user.userId,
       status: "issued",
     })
-      .populate("doctorId", "specialization qualification")
+      .populate({
+        path: "doctorId",
+        select: "specialization qualification userId",
+        populate: { path: "userId", select: "fullName profilePhotoUrl" },
+      })
       .populate("appointmentId", "appointmentDate startTime")
       .sort({ issuedAt: -1 });
 
@@ -350,10 +334,7 @@ router.get("/my", authMiddleware, async (req, res) => {
   }
 });
 
-// ==========================================
-// GET /api/prescriptions/:id/pdf
-// Download prescription PDF
-// ==========================================
+
 
 router.get("/:id/pdf", authMiddleware, async (req, res) => {
   try {
@@ -367,13 +348,11 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     let query = { _id: id };
 
-    // Patient authorization
     if (req.user.role === "patient") {
       query.patientId = req.user.userId;
       query.status = "issued";
     }
 
-    // Doctor authorization
     else if (req.user.role === "doctor") {
       const doctor = await Doctor.findOne({
         userId: req.user.userId,
@@ -432,7 +411,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.pipe(res);
 
-    // Header
     doc.fontSize(24).font("Helvetica-Bold");
     doc.text("HealthSync", { align: "center" });
 
@@ -449,7 +427,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.moveDown();
 
-    // Doctor information
     const doctorUser = prescription.doctorId?.userId;
 
     doc.fontSize(14).font("Helvetica-Bold");
@@ -483,7 +460,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.moveDown();
 
-    // Patient information
     doc.fontSize(14).font("Helvetica-Bold");
     doc.text("Patient Information");
 
@@ -511,7 +487,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.moveDown();
 
-    // Appointment information
     doc.fontSize(14).font("Helvetica-Bold");
     doc.text("Appointment Information");
 
@@ -545,7 +520,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.moveDown();
 
-    // Symptoms
     doc.fontSize(14).font("Helvetica-Bold");
     doc.text("Symptoms");
 
@@ -556,7 +530,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.moveDown();
 
-    // Diagnosis
     doc.fontSize(14).font("Helvetica-Bold");
     doc.text("Diagnosis");
 
@@ -567,7 +540,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
 
     doc.moveDown();
 
-    // Medicines
     doc.fontSize(14).font("Helvetica-Bold");
     doc.text("Medicines");
 
@@ -613,7 +585,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
       doc.moveDown(0.5);
     });
 
-    // Recommended tests
     if (prescription.recommendedTests) {
       doc.moveDown();
 
@@ -626,7 +597,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
       doc.text(prescription.recommendedTests);
     }
 
-    // Additional instructions
     if (prescription.additionalInstructions) {
       doc.moveDown();
 
@@ -639,7 +609,6 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
       doc.text(prescription.additionalInstructions);
     }
 
-    // Follow-up
     if (prescription.followUpDate) {
       doc.moveDown();
 
@@ -680,10 +649,7 @@ router.get("/:id/pdf", authMiddleware, async (req, res) => {
   }
 });
 
-// ==========================================
-// GET /api/prescriptions/:id
-// View one prescription
-// ==========================================
+
 
 router.get("/:id", authMiddleware, async (req, res) => {
   try {

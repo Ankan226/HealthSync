@@ -1,1 +1,8 @@
-module.exports={content:["./app/**/*.{ts,tsx}","./components/**/*.{ts,tsx}"],theme:{extend:{colors:{brand:"#2563EB",navy:"#0F1B3D"},fontFamily:{sans:["Inter","system-ui","sans-serif"]}}},plugins:[]}
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ["./index.html", "./src/**/*.{js,jsx}"],
+  theme: {
+    extend: { fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"] } },
+  },
+  plugins: [],
+};

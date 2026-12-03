@@ -22,6 +22,8 @@ const adminRoutes = require("./routes/adminRoutes");
 const auditMiddleware = require("./middleware/auditMiddleware");
 
 const app = express();
+app.get("/health", (req, res) => res.status(200).json({ status: "OK" }));
+
 app.set("trust proxy", 1);
 app.use("/api/payments/razorpay/webhook", express.raw({ type: "application/json" }), paymentWebhookRoutes);
 
@@ -45,10 +47,6 @@ app.use("/api/reports", reportRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/agent", agentRoutes);
 app.use("/api/medical-summary", medicalSummaryRoutes);
-
-app.get("/health", (req, res) => {
-  res.status(200).json({ status: "ok" });
-});
 
 app.get("/api/message", (req, res) => {
   res.json({ message: "Hello from the Healthsync backend!" });

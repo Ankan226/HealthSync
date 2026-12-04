@@ -22,7 +22,15 @@ const adminRoutes = require("./routes/adminRoutes");
 const auditMiddleware = require("./middleware/auditMiddleware");
 
 const app = express();
+
 app.get("/health", (req, res) => res.status(200).json({ status: "OK" }));
+
+if (process.env.ENABLE_CHAOS === "true") {
+  app.post("/chaos/crash", (req, res) => {
+    res.json({ status: "crashing" });
+    setTimeout(() => process.exit(1), 100);
+  });
+}
 
 app.set("trust proxy", 1);
 app.use("/api/payments/razorpay/webhook", express.raw({ type: "application/json" }), paymentWebhookRoutes);

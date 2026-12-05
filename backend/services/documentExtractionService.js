@@ -59,6 +59,10 @@ async function getDocumentBuffer(filePath) {
       filePath
     );
   }
+  if (!fs.existsSync(localPath)) {
+    const fileNameOnly = path.basename(String(filePath).replace(/\\/g, "/"));
+    localPath = path.join(UPLOADS_DIR, fileNameOnly);
+  }
 
   // Prevent reading files outside uploads directory
   const relativePath = path.relative(UPLOADS_DIR, localPath);

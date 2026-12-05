@@ -166,7 +166,11 @@ async function sendFile(req, res, asDownload) {
       const url = asDownload && report.filePath.includes("/upload/") ? report.filePath.replace("/upload/", "/upload/fl_attachment/") : report.filePath;
       return res.redirect(url);
     }
-    const resolved = path.resolve(report.filePath);
+    let resolved = path.resolve(report.filePath);
+    if (!fs.existsSync(resolved)) {
+      const fileNameOnly = path.basename(String(report.filePath).replace(/\\/g, "/"));
+      resolved = path.join(__dirname, "..", "uploads", fileNameOnly);
+    }
     if (!fs.existsSync(resolved)) return res.status(404).json({ message: "Physical file was not found on the server." });
     if (asDownload) return res.download(resolved, report.fileName);
 
